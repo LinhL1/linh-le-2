@@ -9,6 +9,14 @@ stated anywhere) · **UNKNOWN** (can't be determined from the repo) · **TODO** 
 ## Deployment target
 - **UNKNOWN:** where the live site is hosted. `homepage` says `LinhL1.github.io/linh-le`, the remote is `linh-le-2`, the build has no `base`, no router `basename`, no `gh-pages` branch on `origin`, and no deploy script. `hiw.md` describes a gh-pages flow that doesn't match. → [DEVELOPMENT_NOTES #1](DEVELOPMENT_NOTES.md)
 - **UNKNOWN:** whether the host provides an SPA fallback for `/classic` and `/projects`.
+- **UNKNOWN:** where the `VITE_SUPABASE_*` variables will be set for production builds (depends on the host). See [BACKEND.md → Deployment](BACKEND.md#deployment).
+
+## Backend (Supabase)
+- **CONFIRMED:** the migrations run on Postgres and behave as documented (checked with PGlite, 2026-11-16), and supabase-js 2.119's error shapes match what `callRpc` expects.
+- **TODO:** create the Supabase project, run both migrations, set the env vars, and verify `who_was_here` on the live site (nothing has run against a real Supabase project yet).
+- **UNKNOWN:** the current Supabase free-tier pause/inactivity policy for this account; check the dashboard.
+- **TODO:** decide whether to build a guestbook UI (window or terminal commands) on top of `src/lib/guestbook.ts`.
+- **UNKNOWN:** whether a privacy note should be added to the site (no personal data is stored, but Supabase's infrastructure logs requests).
 
 ## Project origin and tools
 - **CONFIRMED:** scaffolded with Lovable (package name `vite_react_shadcn_ts`, `lovable-tagger`, Lovable Playwright preset, `index.html` meta).

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { APPS, APP_BY_ID } from "./apps";
 import { DesktopContext, type DesktopContextValue } from "./DesktopContext";
 import { PixelIcon } from "./icons";
+import { SoftCaret } from "./SoftCaret";
 import { Taskbar } from "./Taskbar";
 import { useMediaQuery } from "../useRetroMode";
 import { topWindow, useDesktop, type AppId } from "./useDesktop";
@@ -216,6 +217,8 @@ export function Desktop({
           onSwitchTo3d={onSwitchTo3d}
           compact={compact}
         />
+        {/* 3D only: Chromium draws the native caret hundreds of px wide under drei's matrix3d. */}
+        {mode === "3d" && <SoftCaret rootRef={rootRef} />}
         <div className="retro-crt" aria-hidden="true" />
       </div>
     </DesktopContext.Provider>

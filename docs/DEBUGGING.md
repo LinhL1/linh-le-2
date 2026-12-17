@@ -105,6 +105,15 @@ Remove temporary helpers before committing.
 - **Causes:** pointer delta not divided by the CSS scale.
 - **Inspect:** `Window.tsx` `scale` computation (`getBoundingClientRect().width / offsetWidth`).
 
+**Symptom:** in 3D, a huge black/green bar appears in a text field, or there's no caret at all.
+- **Causes:** the native caret is showing. Chromium draws it at drei's shrunken `matrix3d` scale. Check that
+  `.retro-desktop--3d :is(input, textarea) { caret-color: transparent }` still wins (a new rule setting
+  `caret-color` with higher specificity would beat it), and that `Desktop` still mounts `<SoftCaret>` in 3D.
+- **Symptom variant:** the drawn caret is offset from the text. Re-check `SoftCaret.tsx`'s mirror: it must copy every
+  text style that affects width (a new `letter-spacing`, `font-feature-settings` etc. on fields needs adding to
+  `COPIED_STYLES`), and must not use `clientLeft` on `<input>` (Chromium reports the inner editor's offset).
+- **Inspect:** Playwright screenshots hide the caret unless you pass `caret: "initial"`.
+
 ## Model loading issues (if using a `.glb`)
 
 **Symptom:** computer missing; console 404 or loader error.

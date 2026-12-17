@@ -21,6 +21,7 @@ but is new to 3D.
 | Fix something that looks wrong | [DEBUGGING.md](DEBUGGING.md) |
 | Check performance risks | [PERFORMANCE.md](PERFORMANCE.md) |
 | Install, run, test, build | [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) |
+| Set up Supabase, understand visitor analytics / the guestbook / `who_was_here` | [BACKEND.md](BACKEND.md) |
 | Understand each library and what to learn next | [TECH_STACK.md](TECH_STACK.md) |
 | See every tool and dependency, by category | [TOOLS_AND_DEPENDENCIES.md](TOOLS_AND_DEPENDENCIES.md) |
 | Know why things were built this way | [DECISIONS.md](DECISIONS.md) |

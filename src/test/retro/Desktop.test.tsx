@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { projects } from "@/data/projects";
 import { Desktop } from "@/retro/desktop/Desktop";
+import { fetchVisitorStats, parseVisitorStats } from "@/lib/analytics/stats";
+import { SAMPLE_STATS } from "../analytics/fixtures";
+
+vi.mock("@/lib/analytics/stats", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/analytics/stats")>()),
+  fetchVisitorStats: vi.fn(),
+}));
 
 const setup = (props: Partial<Parameters<typeof Desktop>[0]> = {}) => {
   const navigate = vi.fn();
@@ -54,6 +61,31 @@ describe("<Desktop />", () => {
     fireEvent.change(input, { target: { value: "open contact" } });
     fireEvent.submit(input);
     expect(screen.getByRole("dialog", { name: "Contact" })).toBeInTheDocument();
+  });
+
+  it("who_was_here shows a loading line, then the database stats", async () => {
+    let resolve: (v: Awaited<ReturnType<typeof fetchVisitorStats>>) => void = () => {};
+    vi.mocked(fetchVisitorStats).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
+    const input = screen.getByRole("textbox", { name: "Terminal command" });
+    fireEvent.change(input, { target: { value: "who_was_here" } });
+    fireEvent.submit(input);
+
+    const log = screen.getByRole("log");
+    expect(within(log).getByText("querying the visitor log...")).toBeInTheDocument();
+    resolve({ status: "ok", stats: parseVisitorStats(SAMPLE_STATS)! });
+    expect(await within(log).findByText(/12 visitors, 30 visits/)).toBeInTheDocument();
+  });
+
+  it("who_was_here reports a failure in the terminal instead of throwing", async () => {
+    vi.mocked(fetchVisitorStats).mockResolvedValueOnce({ status: "error", reason: "network" });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
+    const input = screen.getByRole("textbox", { name: "Terminal command" });
+    fireEvent.change(input, { target: { value: "who" } });
+    fireEvent.submit(input);
+    expect(await within(screen.getByRole("log")).findByText(/couldn't reach the visitor log/)).toBeInTheDocument();
   });
 
   it("exits 2D mode with the corner × button", () => {

@@ -16,8 +16,10 @@ linh-le/
 ├── playwright.config.ts       Lovable Playwright preset (package not installed; no e2e tests)
 ├── CREDITS.md                 fonts / model / library licences
 ├── hiw.md                     original build notes for the classic site
+├── .env.example               optional env vars (Supabase URL + publishable key); copy to .env.local
 ├── docs/                      ← you are here
 ├── public/                    copied verbatim to the build root (favicon, robots.txt)
+├── supabase/migrations/       SQL for the visitor log + guestbook (run once on the Supabase project)
 └── src/
     ├── main.tsx               mounts <App/>
     ├── App.tsx                providers, router, RouteChrome (loader + cursor)
@@ -38,6 +40,9 @@ linh-le/
     ├── hooks/                 use-mobile, use-toast (shadcn)
     ├── lib/utils.ts           cn() = clsx + tailwind-merge
     ├── lib/sendMessage.ts     EmailJS send, shared by both contact forms
+    ├── lib/supabase/          config + secret-key guard, lazy client, callRpc() (timeout, never throws)
+    ├── lib/analytics/         identity (visitor/session IDs), tracker (page-load reporting), stats (who_was_here data)
+    ├── lib/guestbook.ts       guestbook API (no UI yet)
     ├── assets/                images + fonts (imported → fingerprinted by Vite)
     └── test/                  Vitest tests (retro/ has the meaningful ones)
 ```
@@ -59,15 +64,31 @@ linh-le/
 
 | File | Responsibility | Used by |
 |---|---|---|
-| [Desktop.tsx](../src/retro/desktop/Desktop.tsx) | Root of LINH-OS: measures its area, renders icons, windows, taskbar, CRT overlay; owns focus management; sets `inert` when inactive; Esc closes top window, else powers off (3D) or exits 2D mode; 2D-only corner × exit button; 3D-only manual wheel scrolling. Provides `DesktopContext`. | `ScreenSlot`, `Retro.tsx` |
+| [Desktop.tsx](../src/retro/desktop/Desktop.tsx) | Root of LINH-OS: measures its area, renders icons, windows, taskbar, CRT overlay; owns focus management; sets `inert` when inactive; Esc closes top window, else powers off (3D) or exits 2D mode; 2D-only corner × exit button; 3D-only manual wheel scrolling and drawn text caret (`SoftCaret`). Provides `DesktopContext`. | `ScreenSlot`, `Retro.tsx` |
 | [useDesktop.ts](../src/retro/desktop/useDesktop.ts) | Pure reducer: `open`/`close`/`focus`/`move`/`closeAll`; cascade positions; z-order via a counter; `topWindow()`. | `Desktop` |
 | [Window.tsx](../src/retro/desktop/Window.tsx) | A draggable dialog: clamps to the desktop area, converts pointer movement from screen px to desktop px (matters in 3D), moves the DOM directly during drag and commits on release. | `Desktop` |
+| [SoftCaret.tsx](../src/retro/desktop/SoftCaret.tsx) | 3D only: draws the text caret for the focused input/textarea, because Chromium draws the native one hundreds of px wide under drei's `matrix3d`. Measures in layout px with a hidden mirror div; runs a rAF loop only while a field has focus. | `Desktop` (3D) |
 | [Taskbar.tsx](../src/retro/desktop/Taskbar.tsx) | Power-off / 3D-view button, one button per open window, a clock (updates every 30 s). | `Desktop` |
 | [apps.tsx](../src/retro/desktop/apps.tsx) | Registry: id → title, label, icon, window size, component. Order = icon order. | `Desktop`, `Taskbar` |
 | [DesktopContext.ts](../src/retro/desktop/DesktopContext.ts) | Context so apps can open/close windows and navigate without the router. | apps |
 | [icons.tsx](../src/retro/desktop/icons.tsx), [pixelIcons.ts](../src/retro/desktop/pixelIcons.ts) | 16×16 pixel-art icons as strings → merged SVG rects. | desktop, taskbar, windows |
 | [apps/](../src/retro/desktop/apps/) | `AboutApp`, `ExperienceApp`, `CommunityApp`, `ProjectsApp`, `ContactApp`, `TerminalApp`: each reads `src/data`. `ContactApp` also has a message form that sends via `src/lib/sendMessage.ts`. | registry |
-| [terminal/commands.ts](../src/retro/desktop/terminal/commands.ts) | Pure command interpreter: `runCommand(input, history) → { lines, action }`. Aliases, file-style `ls`/`cat`. | `TerminalApp`, tests |
+| [terminal/commands.ts](../src/retro/desktop/terminal/commands.ts) | Pure command interpreter: `runCommand(input, history) → { lines, action, followUp? }`. Aliases, file-style `ls`/`cat`. | `TerminalApp`, tests |
+| [terminal/whoWasHere.ts](../src/retro/desktop/terminal/whoWasHere.ts) | `who_was_here`: loading line + `loadWhoWasHere()` (fetch → format). `formatVisitorStats` is pure (sparkline, relative times, empty/error states). | `commands.ts`, tests |
+
+## `supabase/` and `src/lib/`: backend access
+
+| File | Responsibility |
+|---|---|
+| [supabase/migrations/20261116000000_visitor_analytics.sql](../supabase/migrations/20261116000000_visitor_analytics.sql) | `private` schema, `visitors`, `sessions`, RLS, `private.daily_visits`, `public.track_visit`, `get_visitor_stats`, `get_daily_visits`, grants |
+| [supabase/migrations/20261116000100_guestbook.sql](../supabase/migrations/20261116000100_guestbook.sql) | `private.guestbook_entries`, `public.sign_guestbook`, `get_guestbook_entries`, grants |
+| [src/lib/supabase/config.ts](../src/lib/supabase/config.ts) | `readSupabaseConfig`, `isSecretSupabaseKey`, `assertNoSecretsInClientEnv` (also imported by `vite.config.ts`) |
+| [src/lib/supabase/client.ts](../src/lib/supabase/client.ts) | `isSupabaseConfigured`, `getSupabase()` (dynamic import of supabase-js) |
+| [src/lib/supabase/rpc.ts](../src/lib/supabase/rpc.ts) | `callRpc(fn, args)`: timeout, failure reasons, never throws |
+| [src/lib/analytics/identity.ts](../src/lib/analytics/identity.ts) | `resolveIdentity` (30-min visit rule), `readVisitorId`, `getStorage`, `randomId` |
+| [src/lib/analytics/tracker.ts](../src/lib/analytics/tracker.ts) | `startVisitorTracking` (called in `main.tsx`), `trackingBlocker` (DNT/GPC/dev/webdriver), `getTrackingStatus` |
+| [src/lib/analytics/stats.ts](../src/lib/analytics/stats.ts) | `fetchVisitorStats`, `parseVisitorStats`, `VisitorStats` |
+| [src/lib/guestbook.ts](../src/lib/guestbook.ts) | `listGuestbookEntries`, `signGuestbook`, `GUESTBOOK_LIMITS` |
 
 ## `src/data/`: content
 
@@ -100,9 +121,16 @@ linh-le/
 |---|---|
 | `retro/desktopState.test.ts` | reducer: cascade, re-open focuses, focus no-ops, move/close |
 | `retro/commands.test.ts` | terminal commands, aliases, errors, actions |
-| `retro/Desktop.test.tsx` | rendered desktop: open/close/focus return, Esc, terminal → open window, 2D exit (× and Esc; no × in the phone layout), inert when inactive |
+| `retro/Desktop.test.tsx` | rendered desktop: open/close/focus return, Esc, terminal → open window, `who_was_here` loading → results / failure, 2D exit (× and Esc; no × in the phone layout), inert when inactive |
 | `retro/ContactApp.test.tsx` | retro contact form: empty message blocked, trimmed send + thanks + reset, failure keeps the draft (EmailJS mocked) |
 | `retro/retroMode.test.ts` | 3D/2D decision table, pixel icon grids, security highlight resolution |
+| `retro/whoWasHere.test.ts` | `who_was_here` output: real stats, empty DB, unconfigured/errors, "you" reasons, sparkline, relative time |
+| `analytics/identity.test.ts` | visitor/session IDs, 30-min timeout, refresh reuse, clock jumps, corrupt/blocked storage |
+| `analytics/tracker.test.ts` | one report per load, reload reuses IDs, new visit after idle, opt-outs, mismatch recovery |
+| `analytics/rpc.test.ts` | `callRpc` failure mapping (network, timeout, server message, throw) |
+| `analytics/stats.test.ts` | stats validation + fetch, guestbook client error mapping |
+| `analytics/config.test.ts` | env parsing, secret-key detection, build guard |
+| `analytics/fixtures.ts` | sample `get_visitor_stats` payload shared by tests |
 | `example.test.ts` | placeholder |
 
 There are **no tests for the 3D scene** (jsdom has no WebGL). 3D behaviour has to be checked in a browser.

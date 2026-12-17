@@ -19,6 +19,7 @@ installed ones (`node_modules`), checked 2026-10-05.
 | UI primitives | shadcn/ui on Radix | `Dialog` (project details), toasts, tooltip provider |
 | Animation (DOM) | Framer Motion 12 | classic entrance animations, card stack, postcard flips |
 | Email | @emailjs/browser 4 | classic contact postcard + retro Contact app form |
+| Backend (optional) | @supabase/supabase-js 2.119 + Supabase Postgres | visitor analytics (`who_was_here`) and guestbook, via RPC functions only |
 | Icons | lucide-react | classic site icons |
 | Tests | Vitest 3 + Testing Library + jsdom | retro logic and desktop UI |
 | Lint | ESLint 9 + typescript-eslint + react-hooks + react-refresh | `npm run lint` |
@@ -191,6 +192,33 @@ transforms). It doesn't animate three.js objects. (A sibling library, `framer-mo
 so both contact forms (classic `Postcard.tsx`, retro `ContactApp.tsx`) send real email with no backend.
 Tests mock `@/lib/sendMessage` rather than EmailJS itself. The IDs are hard-coded there; EmailJS public keys are designed
 to be exposed in the browser, and abuse is controlled from the EmailJS dashboard (allowed origins, rate limits).
+
+---
+
+## Supabase (supabase-js 2.119 + Postgres)
+
+**Role.** Backend for the visitor log and the guestbook. The browser only calls Postgres functions
+(`supabase.rpc(name, args)` → `POST /rest/v1/rpc/<name>`), never tables. Everything goes through
+[callRpc](../src/lib/supabase/rpc.ts).
+
+**Core concepts.**
+- **Data API (PostgREST):** turns each function in the exposed `public` schema into an HTTP endpoint.
+  The publishable key makes the request run as the Postgres role `anon`.
+- **Row Level Security (RLS):** per-row access rules on a table. Enabled with no policies means
+  "no rows for anyone but the owner".
+- **`SECURITY DEFINER`:** the function runs with its *owner's* rights. That's how it can write to the
+  `private` tables the caller can't touch. It must set `search_path` and validate its inputs.
+- **Migrations:** ordered SQL files; each runs once per database.
+
+**Gotchas.**
+- Every `VITE_` variable ends up in the public bundle; only the publishable/anon key may be one
+  (enforced by `vite.config.ts`).
+- supabase-js reports network failures as `{ error, status: 0 }` rather than throwing.
+- The client is created lazily with a dynamic `import()`, so it's a separate ~60 kB gzip chunk.
+
+**Learn next.** Supabase docs: "Row Level Security", "Database functions", "Securing your API",
+"API keys"; PostgreSQL docs: `CREATE FUNCTION … SECURITY DEFINER` ("Writing SECURITY DEFINER functions safely").
+Project specifics: [BACKEND.md](BACKEND.md).
 
 ---
 

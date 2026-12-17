@@ -218,6 +218,28 @@ accents, green-LCD terminal) is the `--r-*` token block at the top of [retro.css
 
 Add a handler to `COMMANDS` (and optionally `HELP`, `ALIASES`, `FILES`) in [commands.ts](../src/retro/desktop/terminal/commands.ts). Return `{ lines, action? }`; to *do* something, add a new `TerminalAction` type and handle it in `TerminalApp.submit`. Add a test in `commands.test.ts`.
 
+**Async output** (data from the network): return `{ lines: [a loading line], followUp: () => Promise<TerminalLine[]> }`.
+`TerminalApp` runs `followUp` and appends what it resolves to. Keep the promise from rejecting (map failures to
+an error line), keep the formatting a pure function you can test, and mock the data source in tests.
+Example: [whoWasHere.ts](../src/retro/desktop/terminal/whoWasHere.ts) + `whoWasHere.test.ts`.
+
+## Change visitor analytics or the guestbook
+
+**Where:** [BACKEND.md](BACKEND.md) (read first), `supabase/migrations/`, `src/lib/supabase/`, `src/lib/analytics/`, `src/lib/guestbook.ts`.
+
+| Goal | Edit |
+|---|---|
+| Visit timeout | `SESSION_TIMEOUT_MS` in [identity.ts](../src/lib/analytics/identity.ts) (and the wording in `whoWasHere.ts` + BACKEND.md) |
+| What `who_was_here` prints | `formatVisitorStats` in [whoWasHere.ts](../src/retro/desktop/terminal/whoWasHere.ts) |
+| New stat / new table / new function | a **new** migration file (never edit an applied one) + a wrapper using `callRpc()`; recipe in [BACKEND.md → Extend it](BACKEND.md#extending-it) |
+| Which visitors are skipped | `trackingBlocker` in [tracker.ts](../src/lib/analytics/tracker.ts) |
+| Guestbook length limits | the CHECK constraints and checks in the guestbook migration (new migration) **and** `GUESTBOOK_LIMITS` |
+
+**What could break:** a function without `security definer` + `set search_path = ''` + the revoke/grant pair is either
+unusable or unsafe; editing a migration that has already run does nothing on the live database.
+**Test:** `npm test`; then with `.env.local` pointing at a Supabase project and `VITE_ANALYTICS_TRACK_IN_DEV=true`,
+load `/?mode=2d`, refresh, and run `who_was_here` (1 visit, not 2).
+
 ## Edit content
 
 Edit `src/data/*.ts`. Both sites update. If you rename an experience role/company or a project title referenced in `security.ts`, update `security.ts` and the expected list in `retroMode.test.ts`.

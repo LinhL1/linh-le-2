@@ -10,9 +10,12 @@ with draggable windows and a terminal. Phones get the 3D desk too, but once zoom
 switches on full-screen (readable) instead of on the glass. Without WebGL or with reduced motion,
 the same desktop renders flat (2D) instead. At `/classic` is the original scrolling editorial
 portfolio (Tailwind + Framer Motion), and `/projects` lists every project. Nothing on `/` links
-to them; they're reachable by URL (and `/classic` links to `/projects`). There is no backend: content
-lives in TypeScript files under `src/data/`, and both contact forms (the classic Postcard and the
+to them; they're reachable by URL (and `/classic` links to `/projects`). There is no server of its own:
+content lives in TypeScript files under `src/data/`, and both contact forms (the classic Postcard and the
 retro Contact app) send email through EmailJS directly from the browser, via `src/lib/sendMessage.ts`.
+The one backend is a **Supabase** project (optional; off when its env vars are absent) that records
+anonymous visits and serves the terminal's `who_was_here` stats, through locked-down Postgres functions
+([BACKEND.md](BACKEND.md)).
 
 ## System map
 
@@ -45,6 +48,12 @@ graph TD
     Index --> Send["lib/sendMessage.ts"]
     Apps --> Send
     Send --> EmailJS(["EmailJS API"])
+
+    Browser --> Tracker["lib/analytics/tracker.ts<br/>startVisitorTracking (idle, never throws)"]
+    Apps -->|"terminal who_was_here"| Stats["lib/analytics/stats.ts"]
+    Tracker --> RPC["lib/supabase/rpc.ts<br/>callRpc (timeout, no throw)"]
+    Stats --> RPC
+    RPC --> SB(["Supabase: public.* SECURITY DEFINER functions<br/>→ private.visitors / sessions / guestbook_entries"])
 ```
 
 ## Entry points
@@ -112,6 +121,15 @@ Each system below answers: what, where, depends on, depended on by, why, data mo
 - **Why / how:** documented in depth in [hiw.md](../hiw.md) (partly outdated, see [DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md)).
 - **Note on "3D" here:** the project cards and event postcards use **CSS 3D transforms** (`perspective`, `rotateX/Y`, `backface-visibility`) animated by Framer Motion. That's not WebGL. It's the browser's compositor transforming flat DOM boxes.
 
+### 7. Visitor analytics + guestbook backend (Supabase)
+- **What:** anonymous visitor/visit counting on every route, live aggregates for the terminal's `who_was_here`, and a guestbook API (no UI yet).
+- **Where:** [supabase/migrations/](../supabase/migrations/) (schema + functions), [src/lib/supabase/](../src/lib/supabase/) (config, lazy client, `callRpc`), [src/lib/analytics/](../src/lib/analytics/) (identity, tracker, stats), [src/lib/guestbook.ts](../src/lib/guestbook.ts), [terminal/whoWasHere.ts](../src/retro/desktop/terminal/whoWasHere.ts). Started from [main.tsx](../src/main.tsx).
+- **Depends on:** `@supabase/supabase-js` (lazy chunk), `VITE_SUPABASE_URL` + `VITE_SUPABASE_PUBLISHABLE_KEY` at build time, `localStorage`.
+- **Depended on by:** the terminal only. Nothing else waits for it.
+- **Why:** owner's request (2026-11-16). Security model and definitions: [BACKEND.md](BACKEND.md); decision: [DECISIONS.md](DECISIONS.md).
+- **Data:** browser → `track_visit(visitor_id, session_id)` on load/new visit; terminal → `get_visitor_stats(visitor_id?)` → aggregates. Tables are in a `private` schema the browser can't reach.
+- **If removed/changed:** without env vars it's inert (no requests; the terminal says "not connected"). Removing `startVisitorTracking()` stops counting; nothing else depends on it.
+
 ## Rendering lifecycle at `/` (3D path)
 
 ```mermaid
@@ -147,18 +165,23 @@ whether loading has finished (CONFIRMED: time-based `setTimeout` in `App.tsx`).
 | Animation ↔ camera | per-frame position/target | `useFrame` + refs (imperative, no React state) |
 | UI ↔ content | arrays/objects | ES imports from `src/data` |
 | Browser ↔ outside world | email | EmailJS SDK, wrapped by `sendMessage()` (classic Postcard + retro Contact app) |
+| Browser ↔ Supabase | random visitor/session IDs in, aggregates and guestbook rows out | supabase-js `rpc()` wrapped by `callRpc()`; only `public` functions, never tables |
+| Terminal ↔ async work | `followUp: () => Promise<TerminalLine[]>` | returned by `runCommand`, run by `TerminalApp` |
 
 ## Important abstractions
 
 - **`ScreenRect`** ([model.config.ts](../src/retro/scene/model.config.ts)): the position, rotation and size of the monitor glass in world units. Camera zoom, the CRT glow light and the HTML desktop all derive from it, so it's the single source of truth that ties 3D and DOM together.
 - **`COMPUTER_MODEL`**: a discriminated union (`procedural` | `glb`). Swapping models is a config change.
 - **`desktopReducer`**: all window-manager state transitions as a pure function.
-- **`runCommand`**: the terminal as a pure function `input → { lines, action }`; the React component executes the `action`.
+- **`runCommand`**: the terminal as a pure function `input → { lines, action, followUp? }`; the React component executes the `action` and runs `followUp` (async output).
+- **`callRpc`** ([rpc.ts](../src/lib/supabase/rpc.ts)): every Supabase call; returns `{ ok, data } | { ok: false, reason }` and never throws.
+- **`resolveIdentity`** ([identity.ts](../src/lib/analytics/identity.ts)): visitor + session IDs and the 30-minute visit rule, as a pure function of storage and time.
 - **`AppDefinition` / `APPS`**: the registry that turns an id into icon + window + component.
 
 ## What is *not* here
 
-- No backend, database, authentication or API routes (CONFIRMED: no server code; only EmailJS).
+- No server code, authentication or API routes of its own. The only backend is the optional Supabase
+  project (analytics + guestbook), reached through Postgres functions; contact goes through EmailJS.
 - No global state library (no Redux/Zustand). State is local React state, one reducer, and one context.
 - No physics, no GLSL authored in this repo, no post-processing, no loaded 3D models by default.
 - TanStack Query is installed and its provider is mounted, but nothing calls `useQuery` (CONFIRMED by search). It's almost certainly scaffold leftover (INFERRED).

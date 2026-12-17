@@ -18,6 +18,16 @@ export function TerminalApp() {
   const historyIndex = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const append = (lines: Entry[]) => setEntries((prev) => [...prev, ...lines].slice(-MAX_LINES));
 
   useEffect(() => {
     // Scroll only the terminal pane; scrollIntoView would also scroll ancestors (bad in 3D).
@@ -41,7 +51,18 @@ export function TerminalApp() {
       setEntries([]);
       return;
     }
-    setEntries((prev) => [...prev, ...withIds([{ text: input }], true), ...withIds(result.lines)].slice(-MAX_LINES));
+    append([...withIds([{ text: input }], true), ...withIds(result.lines)]);
+
+    // Async commands (who_was_here): output arrives later, like a slow command in a real shell.
+    // The prompt stays usable meanwhile. Results are dropped if the window was closed.
+    if (result.followUp) {
+      result
+        .followUp()
+        .catch((): TerminalLine[] => [{ text: `${input}: something went wrong. try again.`, kind: "error" }])
+        .then((lines) => {
+          if (mounted.current) append(withIds(lines));
+        });
+    }
 
     switch (result.action?.type) {
       case "open":

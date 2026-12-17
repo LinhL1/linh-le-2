@@ -1,7 +1,6 @@
 # Development notes
 
-Potential problems found while documenting. **None of these were changed**: the documentation
-task didn't modify application code. Each entry: issue · evidence · potential impact · suggested investigation.
+Potential problems found while documenting or building, not yet fixed. Each entry: issue · evidence · potential impact · suggested investigation.
 
 Severity: 🔴 likely user-visible · 🟠 developer-facing / could bite · 🟢 housekeeping.
 
@@ -99,3 +98,31 @@ Severity: 🔴 likely user-visible · 🟠 developer-facing / could bite · 🟢
 - **Evidence:** since the dark-room change (2026-10-27, DECISIONS.md) nothing imports `NightCity`; the file and its `ROOM_COLOR` export remain.
 - **Impact:** none at runtime (it isn't bundled into the scene); it's ~430 lines that can drift out of date.
 - **Investigate:** once the owner settles on the look, either mount it again or delete it.
+
+### 🟠 21. Visitor counts can be inflated by scripts
+- **Evidence:** `public.track_visit` must be executable by `anon` (any browser), so anyone with the public URL and publishable key can call it in a loop with made-up UUIDs. See [BACKEND.md → known limitation](BACKEND.md#known-limitation-counts-can-be-inflated-on-purpose).
+- **Impact:** `who_was_here` totals could be pushed up. Nothing else is exposed: the tables can't be read or edited, and the function only creates rows.
+- **Investigate (only if it happens):** look for bursts in `private.sessions`; add a per-minute global cap inside `track_visit`; put tracking behind a Supabase Edge Function with Cloudflare Turnstile; or reset counts with the SQL in BACKEND.md.
+
+### 🟢 22. Guestbook has a backend but no UI
+- **Evidence:** `private.guestbook_entries`, `sign_guestbook`/`get_guestbook_entries` and `src/lib/guestbook.ts` exist and are tested; no window or terminal command uses them yet.
+- **Impact:** none at runtime. Signing requires a tracked visitor, so a visitor with Do Not Track/GPC on (or in dev without `VITE_ANALYTICS_TRACK_IN_DEV`) would get `not-tracked`; a UI must explain that.
+
+### 🟢 23. Session timeout is client-side; days are UTC
+- **Evidence:** the 30-minute rotation happens in `resolveIdentity` (`identity.ts`); the database trusts the session ID it's given. `private.daily_visits` buckets by UTC day.
+- **Impact:** a modified client could keep one session forever (fewer visits, not more). "Today" rolls over at midnight UTC, which is 7 p.m./8 p.m. in Boston.
+- **Investigate:** if local days matter, change the `'UTC'` literals in the analytics migration (in a new migration) and the terminal label.
+
+### 🟢 24. Vitest reports errors thrown directly by a `vi.fn` implementation
+- **Evidence:** in `rpc.test.ts`, `rpcMock.mockImplementation(() => { throw … })` failed the "never throws" test with the mock's error even though `callRpc` catches it (a debug test with a plain throwing function passed). Related to #18.
+- **Impact:** that test throws from a plain function inside the mock instead.
+
+### 🟢 25. Drawn 3D caret: email field and edge cases
+- **Evidence:** `SoftCaret.tsx` replaces the native caret in 3D (see INTERACTION_GUIDE, "The text caret in 3D").
+  `type="email"` inputs expose no `selectionStart` in Chromium, so the drawn caret always sits at the end of the
+  email text. A caret that is only partly visible (field scrolled to its edge) is hidden rather than clipped. Verified only in
+  Chrome on Windows (2026-12-17); Firefox/Safari also get the drawn caret in 3D, untested.
+- **Impact:** moving the caret with the arrows or the mouse inside the 3D email field doesn't move the drawn caret
+  (typing still goes to the right place).
+- **Investigate (if it matters):** make the field `type="text" inputMode="email"` with a `pattern`, so the selection
+  API works (changes the built-in validation message); test 3D in Firefox and Safari.

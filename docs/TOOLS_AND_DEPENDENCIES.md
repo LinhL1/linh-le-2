@@ -24,7 +24,7 @@ See [TECH_STACK.md](TECH_STACK.md) for how each is used. Grouped:
 | Styling | `tailwindcss`, `tailwindcss-animate`, `@tailwindcss/typography`, `postcss`, `autoprefixer`, `tailwind-merge`, `clsx`, `class-variance-authority` |
 | UI | `@radix-ui/*`, shadcn/ui (generated into `src/components/ui`), `lucide-react`, `sonner` |
 | Animation | `framer-motion` |
-| Integrations | `@emailjs/browser` (via `src/lib/sendMessage.ts`) |
+| Integrations | `@emailjs/browser` (via `src/lib/sendMessage.ts`), `@supabase/supabase-js` 2.119 (lazy-loaded via `src/lib/supabase/client.ts`; visitor analytics + guestbook) |
 | Template leftovers | `@tanstack/react-query`, `recharts`, `embla-carousel-react`, `react-hook-form`, `zod`, `cmdk`, `vaul`, `input-otp`, `react-day-picker`, `date-fns`, `react-resizable-panels`, `next-themes` |
 
 ## 3D tools
@@ -61,16 +61,24 @@ Which commits or features were AI-assisted isn't recorded (UNKNOWN).
 | Testing Library + jest-dom | DOM queries and matchers | `src/test/**` |
 | TypeScript compiler | type checking (no npm script) | `npx tsc -p tsconfig.app.json --noEmit` |
 | ESLint | linting | `npm run lint` |
-| Playwright | e2e (configured, not runnable as-is) | `playwright.config.ts` imports an uninstalled package |
+| Playwright | e2e (configured, not runnable as-is); the library works from plain Node scripts (used for the analytics end-to-end check) | `playwright.config.ts` imports an uninstalled package |
 | Browser DevTools | DOM, performance, WebGL debugging | see [DEBUGGING.md](DEBUGGING.md) |
 
 Useful additions for 3D debugging that are **not installed**: `r3f-perf` or drei's `<Stats />`/`<Perf>`-style overlays,
 the [Spector.js](https://spector.babylonjs.com/) WebGL frame capture extension, and the three.js DevTools extension.
 
+## Backend
+
+| Tool | Status |
+|---|---|
+| **Supabase** (hosted Postgres + Data API) | schema/functions in `supabase/migrations/`; project not created yet (see [BACKEND.md](BACKEND.md)) |
+| Supabase CLI (`npx supabase …`) | optional, not installed; used via `npx` for `login`/`init`/`link`/`db push` |
+| PGlite (`@electric-sql/pglite`) | **not installed in the project**; used once (2026-11-16) from a scratch folder to run the migrations on real Postgres for verification |
+
 ## Deployment
 
 | Tool | Status |
 |---|---|
-| `vite build` | produces `dist/` (static files) |
+| `vite build` | produces `dist/` (static files); needs the `VITE_SUPABASE_*` variables at build time for the visitor log |
 | `gh-pages` (npm package) | installed; no script calls it; no `gh-pages` branch exists on `origin` |
 | Hosting | **UNKNOWN**: see [UNKNOWN.md](UNKNOWN.md#deployment-target) |
