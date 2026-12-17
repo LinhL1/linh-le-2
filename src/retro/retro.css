@@ -725,6 +725,20 @@ html.retro-cursor .retro-scene.is-hovering {
   outline-offset: 0;
 }
 
+/* 3D only: under drei's matrix3d, Chromium draws the native caret as a bar hundreds of px wide.
+   Hide it and let SoftCaret.tsx draw one (2D keeps the native caret). Beats .retro-terminal__input's
+   caret-color on specificity. */
+.retro-desktop--3d :is(input, textarea) {
+  caret-color: transparent;
+}
+
+.retro-soft-caret {
+  position: absolute;
+  z-index: 99998; /* above windows, under the taskbar and CRT overlay */
+  pointer-events: none;
+  animation: retro-blink 1.06s steps(2, start) infinite;
+}
+
 .retro-form__actions {
   display: flex;
   flex-wrap: wrap;
@@ -906,7 +920,8 @@ html.retro-cursor .retro-scene.is-hovering {
 
 @media (prefers-reduced-motion: reduce) {
   .retro-crt,
-  .retro-desktop__idle {
+  .retro-desktop__idle,
+  .retro-soft-caret {
     animation: none;
   }
 }

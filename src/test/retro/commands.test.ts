@@ -68,6 +68,17 @@ describe("terminal commands", () => {
     expect(text("cat nothing.txt")).toContain("no such file");
   });
 
+  it("who_was_here prints a loading line and defers the query to followUp (runCommand stays pure)", () => {
+    const result = runCommand("who_was_here");
+    expect(result.lines).toEqual([{ text: "querying the visitor log...", kind: "muted", href: undefined }]);
+    expect(typeof result.followUp).toBe("function");
+    for (const alias of ["who", "WHOWASHERE", "visitors", "cat visitors.log"]) {
+      expect(typeof runCommand(alias).followUp).toBe("function");
+    }
+    expect(text("help")).toContain("who_was_here");
+    expect(runCommand("help").followUp).toBeUndefined();
+  });
+
   it("prints history", () => {
     expect(text("history", ["help", "whoami"])).toMatch(/1\s+help\n\s+2\s+whoami/);
   });

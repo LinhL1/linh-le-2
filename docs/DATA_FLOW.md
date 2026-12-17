@@ -1,7 +1,8 @@
 # Data flow
 
-How content, state and assets move through the app. There is no server and no global store, so
-everything below is either a module import, React state, or a browser API.
+How content, state and assets move through the app. There is no server of its own and no global store,
+so everything below is a module import, React state, or a browser API. The exception is the optional
+Supabase visitor log (section 10).
 
 ## 1. Content: `src/data` → both sites
 
@@ -111,14 +112,17 @@ graph TD
 input string ──► runCommand(input, history)            (pure, terminal/commands.ts)
                    │  split → alias → handler
                    ▼
-                { lines: TerminalLine[], action?: open | clear | exit }
+                { lines: TerminalLine[], action?: open | clear | exit, followUp?: () => Promise<TerminalLine[]> }
                    │
 TerminalApp ◄──────┘
    ├─ append prompt line + output lines (capped at 400)
+   ├─ followUp? → await it → append its lines (skipped if the window closed; a rejection prints an error line)
    └─ execute action via DesktopContext: openApp / closeApp("terminal")
 ```
 
-Keeping the interpreter pure means it's tested without rendering anything (`commands.test.ts`).
+Keeping the interpreter pure means it's tested without rendering anything (`commands.test.ts`). Async
+commands (`who_was_here`) return a loading line plus a `followUp`; `runCommand` never calls it. The prompt
+stays usable while it runs, like a slow command in a real shell.
 
 ## 6. Navigation across the React-root boundary
 
@@ -147,8 +151,10 @@ terminal command and Projects-app link were removed); the plumbing stays for fut
 |---|---|---|---|
 | `localStorage["retro-mode"]` = `"2d"`/`"3d"` | browser | `chooseMode` (HUD/taskbar buttons) | `useRetroMode` on load |
 | `?mode=2d` / `?mode=3d` | URL | you (for testing/sharing) | `useRetroMode` on load |
+| `localStorage["linhos.visitor-id"]` = random UUID | browser | `resolveIdentity` (first tracked load) | tracker, `fetchVisitorStats` ("you"), `signGuestbook` |
+| `localStorage["linhos.session"]` = `{ id, lastActivity }` | browser | `resolveIdentity` (load + activity, ≤ 1×/min) | `resolveIdentity` (30-min visit rule) |
 
-Nothing else is persisted: dark mode, open windows and terminal history reset on reload.
+Nothing else is persisted: dark mode, open windows and terminal history reset on reload. No cookies are set.
 
 ## 9. Assets: file → screen
 
@@ -163,3 +169,24 @@ graph LR
 
 No 3D asset files are fetched today; all 3D content is generated from code at runtime. Image
 assets are used only by the DOM (classic site and desktop apps).
+
+## 10. Visitor analytics (Supabase)
+
+```mermaid
+graph TD
+    Main["main.tsx: startVisitorTracking()"] --> Block{"configured? prod or TRACK_IN_DEV?<br/>no DNT/GPC? not webdriver? storage ok?"}
+    Block -->|no| Off["status = reason (no requests)"]
+    Block -->|yes, at idle time| RI["resolveIdentity(localStorage, now)<br/>reuse session if idle ≤ 30 min"]
+    Act["pointerdown / keydown / wheel / scroll / tab visible<br/>(checked ≤ 1×/min)"] --> RI
+    RI -->|"page load, or newSession"| TV["callRpc('track_visit', ids)"]
+    TV --> DB[("private.visitors / private.sessions<br/>upsert by primary key")]
+    Cmd["terminal: who_was_here"] --> FS["fetchVisitorStats()<br/>callRpc('get_visitor_stats', own id)"]
+    FS --> DB
+    FS --> Parse["parseVisitorStats (validate)"] --> Fmt["formatVisitorStats → TerminalLine[]"]
+```
+
+- Each page load reports; the database turns a repeated session ID into `page_loads + 1`, so refreshes and
+  extra tabs never add visits. Activity only reports when it *starts* a new visit (after 30 idle minutes).
+- Every arrow into the database goes through `callRpc` (8 s timeout, never throws). Failures change the
+  tracker's status or the terminal's message; nothing else on the page notices.
+- Details, definitions and the security model: [BACKEND.md](BACKEND.md).

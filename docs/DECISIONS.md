@@ -228,7 +228,9 @@ Partly documented: [hiw.md §18](../hiw.md) says `commands.ts` "is a pure functi
 − Slight indirection (action objects).
 
 ### Current Status
-Appropriate.
+Appropriate. Extended 2026-11-16 for async commands: a `CommandResult` may carry `followUp`, a function
+returning `Promise<TerminalLine[]>`. `runCommand` never calls it (it stays pure); `TerminalApp` does and
+appends the lines (`who_was_here` uses this).
 
 ---
 
@@ -305,6 +307,8 @@ Documented in [hiw.md §13](../hiw.md): "sends real emails from the browser usin
 Appropriate. The retro Contact app gained the same message form (2026-10-23), so visitors to `/` can
 send a message without leaving the desktop; its `mailto:` link and copy button stay as the fallback when
 sending fails. Both forms go through `sendMessage()` so the IDs live in one place.
+**Partly superseded (2026-11-16):** the site is still static and contact still uses EmailJS, but there is
+now a Supabase backend for visitor analytics and the guestbook (decision "Supabase for visitor analytics…" below).
 
 ---
 
@@ -538,3 +542,88 @@ plus an extra HUD/taskbar button).
 
 ### Current Status
 Active.
+
+---
+
+## Decision: Supabase for visitor analytics and the guestbook, through SECURITY DEFINER functions only
+
+### Context
+The owner asked (2026-11-16) for visitor analytics built from scratch, preferably on Supabase, for both
+visitor tracking and a guestbook, with real numbers in a `who_was_here` terminal command. Hard requirements:
+no service-role key in the frontend, visitors can't edit records or totals, no IPs or unnecessary personal
+data, refreshes don't inflate counts, and tracking failures never stop the site loading. The site is a
+static SPA with no server of its own, and the hosting target is still unknown.
+
+### Decision
+- **Supabase** (Postgres) is the backend. Migrations live in `supabase/migrations/`.
+- Tables (`visitors`, `sessions`, `guestbook_entries`) live in a **`private` schema** that the Data API
+  doesn't expose and the browser roles can't use. RLS is enabled with no policies.
+- The browser calls **`public` `SECURITY DEFINER` functions** with `search_path = ''` and explicit grants:
+  `track_visit`, `get_visitor_stats`, `get_daily_visits`, `sign_guestbook`, `get_guestbook_entries`.
+- **Identity:** a random visitor UUID and a session `{id, lastActivity}` in `localStorage`. A visit ends
+  after 30 idle minutes. A refresh reuses the session, and the database upserts on the session's primary key.
+- **No `daily_analytics` table:** daily numbers are computed from `sessions` by one function, so the
+  same fact isn't stored twice.
+- **Client:** supabase-js, lazy-loaded; one `callRpc()` wrapper (8 s timeout, never throws); tracking
+  starts after render at idle time. Not tracked: Do Not Track/GPC, `navigator.webdriver`, blocked
+  storage, dev builds by default.
+- **Build guard:** `vite.config.ts` fails if a `VITE_` variable holds a secret/service_role key.
+- The terminal gained an async `followUp` on `CommandResult` (see "Pure reducer + pure command interpreter").
+
+### Why
+Owner's request for Supabase. RPC-only access was chosen because the publishable key is public:
+anything the browser may do, anyone may do. Narrow functions that take only random IDs and return only
+aggregates are the smallest possible surface. Table policies would still allow reading rows or writing
+arbitrary column values. Edge Functions would add a deploy step and cold starts, and give no extra
+protection for an anonymous counter. `localStorage` (not cookies or sessionStorage) because it's shared
+by tabs, survives restarts, and is never sent automatically. Details: [BACKEND.md](BACKEND.md).
+
+### Alternatives
+- Plausible / Umami / GoatCounter: hosted privacy analytics, but no guestbook, and the numbers would
+  need a separate public API for the terminal.
+- Supabase tables with RLS insert policies: a bigger attack surface.
+- Supabase Edge Functions with Turnstile: stronger anti-abuse, more moving parts; kept as the upgrade path.
+- Server-side session detection from IP or user agent: rejected (personal data).
+
+### Tradeoffs
++ No secrets in the browser; tables unreachable; refresh- and tab-safe counting; works on any static host.
++ The site degrades cleanly: no env vars means no requests and an honest "not connected" message.
+− Anyone can script calls to `track_visit` and inflate counts ([DEVELOPMENT_NOTES #21](DEVELOPMENT_NOTES.md)).
+− One visitor on two devices or browsers counts twice; opted-out visitors aren't counted (by design).
+− Adds a ~60 kB gzip lazy chunk (supabase-js) and an external service that may pause on the free tier.
+
+### Current Status
+Active. Verified against real Postgres (PGlite) and end-to-end in Chromium through a PostgREST-compatible
+shim (2026-11-16). Not yet connected to a real Supabase project; the guestbook has no UI yet.
+
+---
+
+## Decision: Draw the text caret ourselves in 3D
+
+### Context
+The owner reported (2026-12-17) that on the 3D Contact form the typing caret was "excessively large and
+spans across the input field". It reproduced in Chrome: a bar across most of the terminal prompt too. drei shrinks
+the desktop about 625× in its `matrix3d` and the camera perspective scales it back up; Chromium sizes the native
+caret at the shrunken scale. CSS has no control over caret width.
+
+### Decision
+In 3D only, make the native caret transparent and draw one with [SoftCaret.tsx](../src/retro/desktop/SoftCaret.tsx),
+positioned in layout px with a mirror div. 2D keeps the native caret. Details: [INTERACTION_GUIDE → The text caret in 3D](INTERACTION_GUIDE.md#the-text-caret-in-3d-softcarettsx).
+
+### Why
+It fixes every text field (Contact, terminal, any future one) in one place without touching the scene's
+transform chain, which `ACTIVE_SCREEN` and the camera depend on.
+
+### Alternatives
+- Change the scale split (a larger `distanceFactor` with a counter-scale inside): the net transform is the same,
+  and the 3D screen placement invariants would be at risk. Not tried.
+- `caret-shape` / `caret-color` only: can't change the width.
+- Hide the caret and show none: typing with no caret is worse.
+
+### Tradeoffs
++ Works for inputs and textareas, including wrapping, scrolling and blink.
+− About 200 lines to maintain; the mirror must copy any new text style on fields.
+− `type="email"` has no selection API, so its caret always sits at the end ([DEVELOPMENT_NOTES #25](DEVELOPMENT_NOTES.md)).
+
+### Current Status
+Active. Verified in Chrome on Windows at 100% and 150% scale (2026-12-17); Firefox and Safari untested.

@@ -1,9 +1,10 @@
 # CLAUDE.md
 
-Personal portfolio (Vite + React 18 + TypeScript, frontend-only). `/` is a 3D retro computer
+Personal portfolio (Vite + React 18 + TypeScript, static SPA). `/` is a 3D retro computer
 (three.js via React Three Fiber v8 + drei v9) whose monitor runs a real React desktop ("LINH-OS");
 it falls back to a flat 2D desktop. `/classic` is the editorial site, `/projects` lists projects.
 Content lives in `src/data/`. Full docs: [docs/README.md](docs/README.md).
+Optional backend: Supabase for visitor analytics + guestbook ([docs/BACKEND.md](docs/BACKEND.md)), off without env vars.
 
 ## Commands
 - `npm install` (npm is the package manager; ignore the stale `bun.lock*`)
@@ -11,6 +12,14 @@ Content lives in `src/data/`. Full docs: [docs/README.md](docs/README.md).
 - `npm test` (Vitest, jsdom; no 3D coverage) · `npx tsc -p tsconfig.app.json --noEmit` (typecheck)
 - `npm run lint` (currently fails on 3 pre-existing errors in generated files; see docs/DEVELOPMENT_NOTES.md)
 - `npm run build` / `npm run preview`
+
+## Invariants for the Supabase backend (read docs/BACKEND.md first)
+- The browser never touches tables: they live in schema `private`; access is only via `public`
+  `SECURITY DEFINER` functions with `set search_path = ''` and an explicit revoke/grant pair.
+- Never put a secret/service_role key in a `VITE_` variable (vite.config.ts refuses to start).
+- Schema changes go in a **new** file in `supabase/migrations/`; never edit one that has been applied.
+- Every Supabase call goes through `callRpc()` (never throws); analytics must never block page load.
+- No IPs or personal data; don't add tracking signals without updating BACKEND.md's privacy section.
 
 ## Invariants for the 3D scene (read before touching `src/retro/scene/`)
 - `ACTIVE_SCREEN` in `model.config.ts` is the single source of truth for the screen: it drives the

@@ -120,6 +120,11 @@ in `retro.css`, drawn at 2 CSS px per pixel, with the ASCII grid kept in a comme
 images are drawn in screen pixels, so their size doesn't change with the 3D scale. Window title bars keep
 the system `grab` cursor and the terminal keeps the text cursor.
 
+The **text caret** (the blinking bar where you type) is a different matter: Chromium draws it hundreds of
+px wide under drei's `matrix3d`, so in 3D the native caret is transparent and
+[SoftCaret.tsx](../src/retro/desktop/SoftCaret.tsx) draws one. See
+[INTERACTION_GUIDE → The text caret in 3D](INTERACTION_GUIDE.md#the-text-caret-in-3d-softcarettsx).
+
 ### Scrolling inside the screen
 Chromium won't wheel-scroll anything inside a `transform-style: preserve-3d` context, which drei's
 `<Html transform>` creates. In 3D, `Desktop` therefore listens for `wheel` itself, finds the nearest

@@ -261,6 +261,38 @@ const nx = d.x + (e.clientX - d.startX) / d.scale;
 - The desktop measures its area with `offsetWidth/offsetHeight` and `ResizeObserver.contentRect`
   (layout sizes), not bounding rects, which would be the *transformed* size in 3D.
 
+### The text caret in 3D ([SoftCaret.tsx](../src/retro/desktop/SoftCaret.tsx))
+**Why:** drei shrinks the desktop by about 625× inside its `matrix3d` (1 world unit = 400 / `distanceFactor` CSS px,
+and the 1.28-unit glass shows 800 px), then the camera's `perspective` scales it back up. Chromium sizes the
+native text caret at the shrunken scale, so the caret in the Contact form and the terminal came out as a
+solid bar hundreds of pixels wide. On some GPU paths it doesn't appear at all (CONFIRMED in Chrome on
+2026-12-17: a dark bar across most of the terminal prompt; no caret in headed Playwright screenshots
+of the Contact fields). 2D is unaffected.
+
+**What:** in 3D, `retro.css` makes the native caret transparent (`.retro-desktop--3d :is(input, textarea)
+{ caret-color: transparent }`), and `Desktop` mounts `<SoftCaret>`, which draws a 2 px blinking bar
+(`.retro-soft-caret`) in the field's text colour. 2D keeps the browser's own caret.
+
+**How:**
+- Everything is in **layout px** (`offsetLeft/offsetTop` up the `offsetParent` chain, minus ancestor
+  `scrollTop`), which CSS transforms don't change, so the 3D projection never matters. Same idea as the
+  layout-size measuring above.
+- The caret's spot inside a field comes from a hidden **mirror** `<div>` appended to `<body>`. It copies the
+  field's font, padding and width, holds the text before the caret, then a `<span>` holding the rest.
+  The span's `offsetLeft/offsetTop` is the caret position. A textarea's mirror wraps (`pre-wrap`); an
+  input's doesn't (`pre`).
+- A `requestAnimationFrame` loop runs **only while a text field in the desktop has focus**. It
+  re-measures only when the value, caret index or width changes, writes styles directly (no React state),
+  and restarts the blink when the caret moves. It handles typing, arrows, clicks, the field's own scrolling
+  and the window body scrolling.
+- The caret is hidden while text is selected, while the page is not focused, and when it would fall
+  outside the field or a clipping ancestor.
+- Gotcha: Chromium's `clientLeft`/`clientWidth` on an `<input>` describe its inner text editor (they
+  reported 7 px with no border), so the field's border box comes from computed `border-*-width`.
+
+**Limitation:** `type="email"` inputs have no selection API in Chromium (`selectionStart` is `null`), so
+there the caret is always drawn at the end of the text ([DEVELOPMENT_NOTES #25](DEVELOPMENT_NOTES.md)).
+
 ---
 
 ## 7. Keyboard and focus

@@ -34,11 +34,13 @@ re-run on save, so procedural changes show up immediately.
 ## Test
 
 ```bash
-npm test             # vitest run (one-off)       → 5 files, 34 tests, all passing on 2026-10-05
+npm test             # vitest run (one-off)       → 12 files, 86 tests, all passing on 2026-11-16
 npm run test:watch   # vitest in watch mode
 ```
 3D rendering isn't covered by tests (jsdom has no WebGL). For scene changes, check in a browser:
 orbit, hover cursor, click-to-zoom, Power off/Esc, window dragging while zoomed, 2D fallback.
+Analytics tests mock Supabase (`callRpc`), so `npm test` never makes network calls even with `.env.local` set.
+The SQL itself was checked against real Postgres when it was written; see [BACKEND.md → Tests](BACKEND.md#tests-and-verification).
 
 ## Typecheck
 
@@ -76,12 +78,26 @@ The 3D code is split into its own lazy chunk (`dist/assets/RetroScene-*.js`).
   ("SPA fallback"), otherwise a refresh on those URLs gives a 404.
 - `hiw.md` describes `npm run build && npx gh-pages -d dist`, but there's no `gh-pages` branch on
   `origin` and the `homepage` subpath doesn't match the build config. Treat that section as historical.
+- **Visitor log:** set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` wherever `npm run build`
+  runs (your machine, CI variables, or the host's env settings), and run the SQL migrations once on the
+  Supabase project. Per-host instructions: [BACKEND.md → Deployment](BACKEND.md#deployment).
 
 ## Environment variables
 
-None are used. The only `import.meta.env` reference is `BASE_URL` in the commented GLB example.
-EmailJS IDs are hard-coded in `src/lib/sendMessage.ts` (public by design), shared by both contact forms. There is no `.env`
-file or `.env.example`. If you add one, use the `VITE_` prefix (only those are exposed to client code).
+All optional. Copy [.env.example](../.env.example) to `.env.local` (git-ignored) and fill in what you need.
+Without them the site runs normally and the visitor log is simply off.
+
+| Variable | Public? | Purpose |
+|---|---|---|
+| `VITE_SUPABASE_URL` | yes (in the bundle) | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | yes (in the bundle) | publishable (`sb_publishable_…`) or legacy `anon` key |
+| `VITE_ANALYTICS_TRACK_IN_DEV` | yes | `true` to record visits from `npm run dev` (default off) |
+
+Every `VITE_` value is inlined into the public JavaScript **at build time**, so changing one needs a
+rebuild, and secrets can't go in them. `vite.config.ts` refuses to start if a `VITE_` variable holds
+a Supabase secret or service_role key. Setup and the public/private list: [BACKEND.md](BACKEND.md#set-it-up-step-by-step).
+
+EmailJS IDs are hard-coded in `src/lib/sendMessage.ts` (public by design), shared by both contact forms.
 
 ## Asset workflow
 

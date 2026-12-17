@@ -4,6 +4,7 @@ import { bio, contact, socials, stats } from "@/data/profile";
 import { projects } from "@/data/projects";
 import { securityHighlights, securityIntro } from "@/data/security";
 import { APP_IDS, type AppId } from "../useDesktop";
+import { loadWhoWasHere, WHO_WAS_HERE_LOADING } from "./whoWasHere";
 
 export type LineKind = "output" | "muted" | "accent" | "error" | "heading";
 
@@ -18,6 +19,12 @@ export type TerminalAction = { type: "open"; app: AppId } | { type: "clear" } | 
 export interface CommandResult {
   lines: TerminalLine[];
   action?: TerminalAction;
+  /**
+   * Async work (e.g. a database query). `lines` is printed immediately (a loading message);
+   * TerminalApp then calls this and appends the lines it resolves to. runCommand never calls it,
+   * so the interpreter itself stays pure.
+   */
+  followUp?: () => Promise<TerminalLine[]>;
 }
 
 const line = (text: string, kind: LineKind = "output", href?: string): TerminalLine => ({ text, kind, href });
@@ -31,6 +38,7 @@ const FILES: Record<string, string> = {
   "projects/": "projects",
   "community.md": "community",
   "contact.vcf": "contact",
+  "visitors.log": "who_was_here",
 };
 
 const HELP: [string, string][] = [
@@ -42,6 +50,7 @@ const HELP: [string, string][] = [
   ["projects [n]", "list projects, or show project n"],
   ["community", "events I've hosted"],
   ["contact", "email and socials"],
+  ["who_was_here", "live visitor stats"],
   ["open <app>", `open a window (${APP_IDS.join(", ")})`],
   ["ls / cat <file>", "browse the same info as files"],
   ["history", "previous commands"],
@@ -124,6 +133,7 @@ const COMMANDS: Record<string, (args: string[], history: string[]) => CommandRes
       ...socials.map((s) => line(`  ${pad(s.name.toLowerCase(), 10)}${s.url}`, "accent", s.url)),
     ],
   }),
+  who_was_here: () => ({ lines: [line(WHO_WAS_HERE_LOADING, "muted")], followUp: loadWhoWasHere }),
   open: (args) => {
     const app = args[0]?.toLowerCase();
     if (app && (APP_IDS as readonly string[]).includes(app)) {
@@ -145,7 +155,18 @@ const COMMANDS: Record<string, (args: string[], history: string[]) => CommandRes
   sudo: () => ({ lines: [line("permission denied: this incident will be reported ;)", "error")] }),
 };
 
-const ALIASES: Record<string, string> = { "?": "help", "man": "help", "logout": "exit", "quit": "exit", "cls": "clear", "project": "projects" };
+const ALIASES: Record<string, string> = {
+  "?": "help",
+  "man": "help",
+  "logout": "exit",
+  "quit": "exit",
+  "cls": "clear",
+  "project": "projects",
+  "who": "who_was_here",
+  "whowashere": "who_was_here",
+  "who-was-here": "who_was_here",
+  "visitors": "who_was_here",
+};
 
 export function runCommand(input: string, history: string[] = []): CommandResult {
   const [rawCmd, ...args] = input.trim().split(/\s+/);
